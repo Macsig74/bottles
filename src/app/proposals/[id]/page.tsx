@@ -13,7 +13,8 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
   const { id } = await params
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { session: authSession } } = await supabase.auth.getSession()
+  const user = authSession?.user
   if (!user) return null
 
   const { data: profile } = await supabase
@@ -58,7 +59,7 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-2xl mx-auto px-4 py-8 page-shell">
       <Link
         href="/proposals"
         className="inline-flex items-center gap-2 text-zinc-400 hover:text-white text-sm mb-6 transition-colors"

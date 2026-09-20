@@ -3,36 +3,46 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { Plus } from 'lucide-react'
 import { SessionCard } from '@/components/rehearsals/SessionCard'
+import { isSessionVisible } from '@/lib/rehearsals'
 
 export default async function RehearsalsPage() {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  // Le proxy (src/proxy.ts) a déjà validé le JWT ; ici on lit juste le cookie.
+  const { data: { session: authSession } } = await supabase.auth.getSession()
+  const user = authSession?.user
   if (!user) redirect('/login')
 
-  const [{ data: profile }, { data: sessions }, { data: allSongs }] = await Promise.all([
+  const [{ data: profile }, { data: sessions, error: sessionsError }, { data: allSongs }] = await Promise.all([
     supabase.from('profiles').select('is_admin').eq('id', user.id).single(),
     supabase
       .from('rehearsal_sessions')
-      .select('*, profiles(name), session_votes(user_id, can_attend, profiles(name, instrument)), rehearsal_songs(id, song_id, songs(id, title, artist))')
+      // `profiles!proposed_by` : rehearsal_sessions référence profiles deux fois
+      // (proposed_by et rejected_by), il faut donc lever l'ambiguïté.
+      .select('*, profiles!proposed_by(name), session_votes(user_id, can_attend, profiles(name, instrument)), rehearsal_songs(id, song_id, songs(id, title, artist))')
       .gte('proposed_date', new Date().toISOString())
       .order('proposed_date', { ascending: true }),
     supabase.from('songs').select('id, title, artist').order('title', { ascending: true }),
   ])
 
+  // Ne jamais afficher une liste vide sans trace de l'erreur qui l'a causée.
+  if (sessionsError) console.error('Lecture rehearsal_sessions:', sessionsError)
+
   const isAdmin = (profile as any)?.is_admin === true
 
   // Reshape rehearsal_songs.songs (can come as array from join)
-  const reshapedSessions = (sessions ?? []).map((s: any) => ({
-    ...s,
-    rehearsal_songs: (s.rehearsal_songs ?? []).map((rs: any) => ({
-      ...rs,
-      songs: Array.isArray(rs.songs) ? rs.songs[0] : rs.songs,
-    })),
-  }))
+  const reshapedSessions = (sessions ?? [])
+    .filter(isSessionVisible)
+    .map((s: any) => ({
+      ...s,
+      rehearsal_songs: (s.rehearsal_songs ?? []).map((rs: any) => ({
+        ...rs,
+        songs: Array.isArray(rs.songs) ? rs.songs[0] : rs.songs,
+      })),
+    }))
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-3xl mx-auto px-4 py-8 page-shell">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-white">Répétitions</h1>
         <Link

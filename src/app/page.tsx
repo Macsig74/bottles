@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { CalendarDays, ListMusic, Plus, Music2, MapPin } from "lucide-react";
+import {
+  CalendarDays,
+  ListMusic,
+  Plus,
+  Music2,
+  MapPin,
+  CheckCircle2,
+  ArrowRight,
+} from "lucide-react";
 import { EditConcertButton } from "@/components/concerts/EditConcertButton";
 import { NextRehearsalSongs } from "@/components/rehearsals/NextRehearsalSongs";
 import { ClientDate } from "@/components/ClientDate";
@@ -14,9 +22,12 @@ import { PushNotificationManager } from "@/components/PushNotificationManager";
 export default async function Home() {
   const supabase = await createClient();
 
+  // Le proxy (src/proxy.ts) a déjà validé le JWT auprès de Supabase sur cette
+  // requête : ici on lit simplement le cookie, sans aller-retour réseau.
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session: authSession },
+  } = await supabase.auth.getSession();
+  const user = authSession?.user;
 
   if (!user) redirect("/login");
 
@@ -27,14 +38,15 @@ export default async function Home() {
     { data: upcomingSessions },
     { data: nextRehearsal },
     { data: upcomingConcerts },
+    { data: confirmedRehearsal },
   ] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user!.id).single(),
+    supabase.from("profiles").select("name").eq("id", user.id).single(),
     supabase
       .from("rehearsal_sessions")
-      .select("*, profiles(name), session_votes(can_attend)")
+      .select("id, proposed_date, status, session_votes(can_attend)")
       .gte("proposed_date", now)
       .order("proposed_date", { ascending: true })
-      .limit(3),
+      .limit(4),
     supabase
       .from("rehearsal_sessions")
       .select(
@@ -51,6 +63,14 @@ export default async function Home() {
       .select("id, title, date, location, notes")
       .gte("date", now)
       .order("date", { ascending: true }),
+    supabase
+      .from("rehearsal_sessions")
+      .select("id, proposed_date, notes")
+      .eq("status", "confirmed")
+      .gte("proposed_date", now)
+      .order("proposed_date", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
   ]);
 
   // Reshape rehearsal songs
@@ -61,14 +81,76 @@ export default async function Home() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
+  // Les dates refusées ne remontent pas sur l'accueil
+  const visibleSessions = (upcomingSessions ?? [])
+    .filter((s: any) => s.status !== "rejected")
+    .slice(0, 3);
+
+  // Répétition confirmée : mise en avant en haut de l'accueil
+  const confirmedDays = confirmedRehearsal
+    ? differenceInDays(parseISO(confirmedRehearsal.proposed_date), today)
+    : null;
+  const confirmedCountdown =
+    confirmedDays === null
+      ? null
+      : confirmedDays <= 0
+        ? "aujourd'hui"
+        : confirmedDays === 1
+          ? "demain"
+          : `dans ${confirmedDays} jours`;
+
   return (
-    <div className="max-w-5xl m x-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-5xl mx-auto px-4 py-8 page-shell">
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-white">
           Bonjour, {profile?.name ?? "là"}
         </h1>
         <p className="text-zinc-400 mt-1">Content de te revoir</p>
       </div>
+
+      {/* Répétition confirmée */}
+      {confirmedRehearsal && (
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-600/60 bg-gradient-to-br from-emerald-950 via-zinc-900 to-zinc-900 p-5 mb-6">
+          <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold uppercase tracking-wider">
+            <CheckCircle2 size={14} />
+            Répétition confirmée
+          </div>
+          <div className="mt-3 flex items-end justify-between gap-4 flex-wrap">
+            <div className="min-w-0">
+              <div className="text-2xl font-bold text-white capitalize leading-tight">
+                <ClientDate
+                  iso={confirmedRehearsal.proposed_date}
+                  fmt="EEEE d MMMM"
+                  locale
+                />
+              </div>
+              <div className="text-lg font-semibold text-emerald-300">
+                <ClientDate
+                  iso={confirmedRehearsal.proposed_date}
+                  fmt="HH:mm"
+                />
+              </div>
+              {confirmedRehearsal.notes && (
+                <p className="text-sm text-zinc-400 italic mt-1.5">
+                  {confirmedRehearsal.notes}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <span className="text-xl font-bold text-emerald-400">
+                {confirmedCountdown}
+              </span>
+              <Link
+                href="/rehearsals"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 hover:text-white border border-emerald-700/70 hover:border-emerald-400 px-3 py-1.5 rounded-xl transition-colors"
+              >
+                Détails
+                <ArrowRight size={12} />
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Concerts */}
       <div className="bg-zinc-900 rounded-2xl p-5 border border-zinc-800 mb-6">
@@ -171,9 +253,9 @@ export default async function Home() {
               <Plus size={14} /> Proposer
             </Link>
           </div>
-          {upcomingSessions && upcomingSessions.length > 0 ? (
+          {visibleSessions.length > 0 ? (
             <ul className="space-y-3">
-              {upcomingSessions.map((s: any) => {
+              {visibleSessions.map((s: any) => {
                 const yes =
                   s.session_votes?.filter((v: any) => v.can_attend).length ?? 0;
                 const no =
@@ -191,11 +273,6 @@ export default async function Home() {
                           fmt="EEE d MMM, HH:mm"
                         />
                       </div>
-                      {s.location && (
-                        <div className="text-xs text-zinc-400 mt-0.5">
-                          {s.location}
-                        </div>
-                      )}
                       <div className="flex gap-3 mt-2 text-xs">
                         <span className="text-emerald-400">{yes} yes</span>
                         <span className="text-red-400">{no} no</span>

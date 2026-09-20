@@ -10,3 +10,14 @@ body {
   color: var(--foreground);
   font-family: system-ui, sans-serif;
 }
+
+/* Espace réservé sous le contenu pour la navbar mobile + la barre système iOS */
+.page-shell {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 7.5rem);
+}
+
+@media (min-width: 640px) {
+  .page-shell {
+    padding-bottom: 2rem;
+  }
+}

@@ -26,7 +26,8 @@ export default function NewProposalPage() {
     }
 
     setLoading(true)
-    const { data: { user } } = await supabase.auth.getUser()
+    const { data: { session } } = await supabase.auth.getSession()
+    const user = session?.user
     if (!user) { router.push('/login'); return }
 
     const { error: err } = await supabase.from('music_proposals').insert({
@@ -43,7 +44,7 @@ export default function NewProposalPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-lg mx-auto px-4 py-8 page-shell">
       <Link
         href="/proposals"
         className="inline-flex items-center gap-2 text-zinc-400 hover:text-white text-sm mb-6 transition-colors"

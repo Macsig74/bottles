@@ -16,6 +16,44 @@ interface Version {
 
 const VERSIONS: Version[] = [
   {
+    version: "1.8",
+    date: "20 septembre 2026",
+    entries: [
+      {
+        type: "new",
+        text: "Répétitions : un admin peut refuser une date — elle reste barrée 2 jours puis disparaît",
+      },
+      {
+        type: "new",
+        text: "Notification push quand une date est refusée",
+      },
+      {
+        type: "new",
+        text: "Notification push quand une répétition est confirmée",
+      },
+      {
+        type: "new",
+        text: "Accueil : la répétition confirmée est mise en avant en haut de page, avec compte à rebours",
+      },
+      {
+        type: "improve",
+        text: "Navigation mobile plus haute, avec les libellés sous les icônes et un décalage au-dessus de la barre iPhone",
+      },
+      {
+        type: "improve",
+        text: "Chargement des pages nettement plus rapide (moins d'allers-retours réseau, écrans de chargement immédiats)",
+      },
+      {
+        type: "fix",
+        text: "Le mode hors-ligne et les notifications s'installent à nouveau correctement",
+      },
+      {
+        type: "fix",
+        text: "La page d'un concert ne plante plus à l'ouverture",
+      },
+    ],
+  },
+  {
     version: "1.7",
     date: "17 mai 2026",
     entries: [
@@ -194,7 +232,7 @@ const typeConfig: Record<
 
 export default function PatchNotesPage() {
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-2xl mx-auto px-4 py-8 page-shell">
       <Link
         href="/"
         className="inline-flex items-center gap-2 text-zinc-400 hover:text-white text-sm mb-6 transition-colors"

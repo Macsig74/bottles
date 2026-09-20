@@ -27,25 +27,28 @@ export type Database = {
           id: string
           proposed_by: string | null
           proposed_date: string
-          location: string | null
           notes: string | null
-          status: 'pending' | 'confirmed' | 'cancelled'
+          status: 'pending' | 'confirmed' | 'cancelled' | 'rejected'
+          rejected_at: string | null
+          rejected_by: string | null
           created_at: string
         }
         Insert: {
           id?: string
           proposed_by?: string | null
           proposed_date: string
-          location?: string | null
           notes?: string | null
-          status?: 'pending' | 'confirmed' | 'cancelled'
+          status?: 'pending' | 'confirmed' | 'cancelled' | 'rejected'
+          rejected_at?: string | null
+          rejected_by?: string | null
           created_at?: string
         }
         Update: {
           proposed_date?: string
-          location?: string | null
           notes?: string | null
-          status?: 'pending' | 'confirmed' | 'cancelled'
+          status?: 'pending' | 'confirmed' | 'cancelled' | 'rejected'
+          rejected_at?: string | null
+          rejected_by?: string | null
         }
       }
       session_votes: {
@@ -318,3 +321,7 @@ export type LibraryFile = Database['public']['Tables']['library_files']['Row']
 export type TreasuryTransaction = Database['public']['Tables']['treasury_transactions']['Row']
 export type Concert = Database['public']['Tables']['concerts']['Row']
 export type ConcertSetlistEntry = Database['public']['Tables']['concert_setlist']['Row']
+
+/** Une date refusée reste visible (barrée) pendant ce délai, puis disparaît. */
+export const REJECTION_VISIBLE_DAYS = 2
+export const REJECTION_VISIBLE_MS = REJECTION_VISIBLE_DAYS * 24 * 60 * 60 * 1000

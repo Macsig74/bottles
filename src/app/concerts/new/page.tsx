@@ -23,7 +23,8 @@ export default function NewConcertPage() {
     setError('')
     setLoading(true)
 
-    const { data: { user } } = await supabase.auth.getUser()
+    const { data: { session } } = await supabase.auth.getSession()
+    const user = session?.user
     if (!user) { router.push('/login'); return }
 
     const concertDate = new Date(`${date}T${time}:00`).toISOString()
@@ -49,7 +50,7 @@ export default function NewConcertPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-lg mx-auto px-4 py-8 page-shell">
       <Link href="/" className="flex items-center gap-2 text-zinc-400 hover:text-white mb-6 transition-colors">
         <ArrowLeft size={16} />
         Retour

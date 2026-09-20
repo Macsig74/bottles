@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
@@ -18,6 +18,13 @@ export const metadata: Metadata = {
   icons: {
     apple: "/icon-192.png",
   },
+};
+
+// viewportFit "cover" : indispensable pour que env(safe-area-inset-*) soit
+// renseigné sous iOS (encoche + barre d'accueil).
+export const viewport: Viewport = {
+  themeColor: "#09090b",
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({
@@ -41,7 +48,13 @@ export default async function RootLayout({
         <ServiceWorkerRegistration />
         <InstallPrompt />
         {user && <Navbar />}
-        <main className={user ? "pt-16" : ""}>{children}</main>
+        <main
+          className={
+            user ? "pt-[calc(env(safe-area-inset-top,0px)+4rem)]" : ""
+          }
+        >
+          {children}
+        </main>
         <Analytics />
       </body>
     </html>

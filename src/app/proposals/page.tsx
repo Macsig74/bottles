@@ -7,7 +7,8 @@ import { ProposalCard } from '@/components/proposals/ProposalCard'
 export default async function ProposalsPage() {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { session: authSession } } = await supabase.auth.getSession()
+  const user = authSession?.user
   if (!user) redirect('/login')
 
   const { data: proposals } = await supabase
@@ -16,7 +17,7 @@ export default async function ProposalsPage() {
     .order('created_at', { ascending: false })
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-3xl mx-auto px-4 py-8 page-shell">
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold text-white">Propositions</h1>

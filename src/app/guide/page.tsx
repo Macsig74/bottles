@@ -71,7 +71,7 @@ function Tag({ children, color = 'zinc' }: { children: React.ReactNode; color?: 
 
 export default function GuidePage() {
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-2xl mx-auto px-4 py-8 page-shell">
       <Link
         href="/"
         className="inline-flex items-center gap-2 text-zinc-400 hover:text-white text-sm mb-6 transition-colors"

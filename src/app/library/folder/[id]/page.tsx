@@ -27,7 +27,8 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
   const { id } = await params
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { session: authSession } } = await supabase.auth.getSession()
+  const user = authSession?.user
   if (!user) return null
 
   const { data: profile } = await supabase
@@ -59,7 +60,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
   const breadcrumb = await getBreadcrumb(supabase, id)
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-4xl mx-auto px-4 py-8 page-shell">
       <div className="flex items-center gap-3 mb-8">
         <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
           <FolderOpen size={20} />

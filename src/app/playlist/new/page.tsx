@@ -23,8 +23,9 @@ export default function NewSongPage() {
     setLoading(true);
 
     const {
-      data: { user },
-    } = await supabase.auth.getUser();
+      data: { session },
+    } = await supabase.auth.getSession();
+    const user = session?.user;
     if (!user) {
       router.push("/login");
       return;
@@ -52,7 +53,7 @@ export default function NewSongPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-lg mx-auto px-4 py-8 page-shell">
       <Link
         href="/playlist"
         className="flex items-center gap-2 text-zinc-400 hover:text-white mb-6 transition-colors"

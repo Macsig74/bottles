@@ -5,9 +5,11 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
-import { User, CheckCircle2, XCircle, Clock, Pin, Pencil, Trash2, Loader2, X, Check } from 'lucide-react'
+import { User, CheckCircle2, XCircle, Clock, Pin, Pencil, Trash2, Loader2, X, Check, Ban, Undo2 } from 'lucide-react'
 import { InstrumentIcon } from '@/lib/instrumentIcon'
 import { RehearsalSongPicker } from '@/components/rehearsals/RehearsalSongPicker'
+import { sendPush } from '@/lib/notify'
+import { REJECTION_VISIBLE_DAYS, REJECTION_VISIBLE_MS } from '@/lib/types'
 
 type Vote = { user_id: string; can_attend: boolean; profiles: { name: string; instrument?: string | null } | null }
 type RehearsalSong = { id: string; song_id: string; songs: { id: string; title: string; artist: string } }
@@ -15,7 +17,8 @@ type Session = {
   id: string
   proposed_date: string
   notes: string | null
-  status: 'pending' | 'confirmed' | 'cancelled'
+  status: 'pending' | 'confirmed' | 'cancelled' | 'rejected'
+  rejected_at?: string | null
   proposed_by: string | null
   profiles: { name: string } | null
   session_votes: Vote[]
@@ -26,6 +29,21 @@ const STATUS_LABELS: Record<string, string> = {
   pending: 'en attente',
   confirmed: 'confirmée',
   cancelled: 'annulée',
+  rejected: 'refusée',
+}
+
+function timeLeftLabel(deadline: number) {
+  const hours = Math.ceil((deadline - Date.now()) / (60 * 60 * 1000))
+  if (hours <= 0) return 'bientôt'
+  return hours > 24 ? `${Math.ceil(hours / 24)} j` : `${hours} h`
+}
+
+function formatSession(iso: string) {
+  const d = new Date(iso)
+  return {
+    label: format(d, 'EEEE d MMMM', { locale: fr }),
+    time: format(d, 'HH:mm'),
+  }
 }
 
 export function SessionCard({
@@ -43,6 +61,7 @@ export function SessionCard({
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [rejecting, setRejecting] = useState(false)
   const [dateDisplay, setDateDisplay] = useState<{ label: string; time: string } | null>(null)
 
   // Edit state
@@ -58,17 +77,21 @@ export function SessionCard({
   const [deleteLoading, setDeleteLoading] = useState(false)
 
   useEffect(() => {
-    const d = new Date(session.proposed_date)
-    setDateDisplay({
-      label: format(d, 'EEEE d MMMM', { locale: fr }),
-      time: format(d, 'HH:mm'),
-    })
+    setDateDisplay(formatSession(session.proposed_date))
   }, [session.proposed_date])
 
   const myVote = session.session_votes?.find(v => v.user_id === userId)
   const isPast = new Date(session.proposed_date) < new Date()
   const iCantGo = myVote?.can_attend === false
   const isConfirmed = session.status === 'confirmed'
+  const isRejected = session.status === 'rejected'
+  // Calculé au rendu, mais seulement une fois monté (dateDisplay non nul) pour
+  // qu'aucune horloge ne diverge entre le HTML serveur et l'hydratation.
+  const rejectionLeft =
+    dateDisplay && isRejected && session.rejected_at
+      ? timeLeftLabel(new Date(session.rejected_at).getTime() + REJECTION_VISIBLE_MS)
+      : null
+  const struck = isRejected || iCantGo
   const canEditDelete = isAdmin || session.proposed_by === userId
 
   function openEdit() {
@@ -124,9 +147,52 @@ export function SessionCard({
   async function toggleConfirm() {
     setConfirming(true)
     const newStatus = session.status === 'confirmed' ? 'pending' : 'confirmed'
-    await supabase.from('rehearsal_sessions').update({ status: newStatus }).eq('id', session.id)
+    const { error } = await supabase
+      .from('rehearsal_sessions')
+      .update({ status: newStatus, rejected_at: null, rejected_by: null })
+      .eq('id', session.id)
+
+    if (!error && newStatus === 'confirmed') {
+      const { label, time } = formatSession(session.proposed_date)
+      sendPush({
+        title: 'Répétition confirmée ✅',
+        body: `C'est officiel : ${label} à ${time}.`,
+        url: '/',
+      })
+    }
+
     router.refresh()
     setConfirming(false)
+  }
+
+  async function reject() {
+    setRejecting(true)
+    const { error } = await supabase
+      .from('rehearsal_sessions')
+      .update({ status: 'rejected', rejected_at: new Date().toISOString(), rejected_by: userId })
+      .eq('id', session.id)
+
+    if (!error) {
+      const { label, time } = formatSession(session.proposed_date)
+      sendPush({
+        title: 'Date refusée ❌',
+        body: `La répétition du ${label} à ${time} a été refusée.`,
+        url: '/rehearsals',
+      })
+    }
+
+    router.refresh()
+    setRejecting(false)
+  }
+
+  async function restore() {
+    setRejecting(true)
+    await supabase
+      .from('rehearsal_sessions')
+      .update({ status: 'pending', rejected_at: null, rejected_by: null })
+      .eq('id', session.id)
+    router.refresh()
+    setRejecting(false)
   }
 
   // Edit modal
@@ -222,7 +288,9 @@ export function SessionCard({
 
   return (
     <div className={`rounded-2xl p-5 border transition-all ${
-      isConfirmed
+      isRejected
+        ? 'bg-zinc-900/60 border-red-900/60 opacity-70'
+        : isConfirmed
         ? 'bg-emerald-950/40 border-emerald-700'
         : isPast
         ? 'bg-zinc-900 border-zinc-800 opacity-50'
@@ -237,18 +305,28 @@ export function SessionCard({
         </div>
       )}
 
+      {isRejected && (
+        <div className="flex items-center gap-1.5 text-red-400 text-xs font-semibold mb-3">
+          <Ban size={12} />
+          Date refusée
+          <span className="font-normal text-zinc-500">
+            · disparaît dans {rejectionLeft ?? `${REJECTION_VISIBLE_DAYS} j`}
+          </span>
+        </div>
+      )}
+
       <div className="flex items-start justify-between gap-4">
         {/* Left: date + meta */}
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className={`text-lg font-bold capitalize ${iCantGo ? 'line-through text-zinc-500' : 'text-white'}`}>
+            <span className={`text-lg font-bold capitalize ${struck ? 'line-through text-zinc-500' : 'text-white'}`}>
               {dateDisplay?.label ?? '…'}
             </span>
             {!isConfirmed && (
               <span className="text-xs text-zinc-500">{STATUS_LABELS[session.status]}</span>
             )}
           </div>
-          <div className={`font-semibold ${iCantGo ? 'text-zinc-600 line-through' : 'text-amber-400'}`}>
+          <div className={`font-semibold ${struck ? 'text-zinc-600 line-through' : 'text-amber-400'}`}>
             {dateDisplay?.time ?? '…'}
           </div>
           {session.profiles && (
@@ -287,7 +365,7 @@ export function SessionCard({
           )}
 
           {/* Vote buttons */}
-          {!isPast && (
+          {!isPast && !isRejected && (
             <div className="flex gap-2">
               <button
                 onClick={() => vote(true)}
@@ -322,20 +400,44 @@ export function SessionCard({
             </div>
           )}
 
-          {/* Admin confirm button */}
+          {/* Admin : confirmer / refuser */}
           {isAdmin && !isPast && (
-            <button
-              onClick={toggleConfirm}
-              disabled={confirming}
-              className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors disabled:opacity-50 ${
-                isConfirmed
-                  ? 'bg-emerald-700 text-emerald-100 hover:bg-zinc-800 hover:text-zinc-300'
-                  : 'bg-zinc-800 text-zinc-400 hover:bg-emerald-900 hover:text-emerald-300'
-              }`}
-            >
-              <Pin size={12} />
-              {isConfirmed ? 'Retirer' : 'Confirmer'}
-            </button>
+            <div className="flex items-center gap-1.5">
+              {isRejected ? (
+                <button
+                  onClick={restore}
+                  disabled={rejecting}
+                  className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors disabled:opacity-50 bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-white"
+                >
+                  {rejecting ? <Loader2 size={12} className="animate-spin" /> : <Undo2 size={12} />}
+                  Rétablir
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={toggleConfirm}
+                    disabled={confirming}
+                    className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors disabled:opacity-50 ${
+                      isConfirmed
+                        ? 'bg-emerald-700 text-emerald-100 hover:bg-zinc-800 hover:text-zinc-300'
+                        : 'bg-zinc-800 text-zinc-400 hover:bg-emerald-900 hover:text-emerald-300'
+                    }`}
+                  >
+                    {confirming ? <Loader2 size={12} className="animate-spin" /> : <Pin size={12} />}
+                    {isConfirmed ? 'Retirer' : 'Confirmer'}
+                  </button>
+                  <button
+                    onClick={reject}
+                    disabled={rejecting}
+                    title="Refuser cette date"
+                    className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors disabled:opacity-50 bg-zinc-800 text-zinc-400 hover:bg-red-900 hover:text-red-300"
+                  >
+                    {rejecting ? <Loader2 size={12} className="animate-spin" /> : <Ban size={12} />}
+                    Refuser
+                  </button>
+                </>
+              )}
+            </div>
           )}
 
           {/* Edit / Delete */}
@@ -361,7 +463,7 @@ export function SessionCard({
       </div>
 
       {/* Morceaux à travailler */}
-      {!isPast && allSongs.length > 0 && (
+      {!isPast && !isRejected && allSongs.length > 0 && (
         <RehearsalSongPicker
           sessionId={session.id}
           initialSongs={session.rehearsal_songs ?? []}

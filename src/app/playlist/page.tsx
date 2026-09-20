@@ -12,7 +12,7 @@ export default async function PlaylistPage() {
     .order('position', { ascending: true, nullsFirst: false })
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-3xl mx-auto px-4 py-8 page-shell">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-white">Playlist</h1>
         <Link

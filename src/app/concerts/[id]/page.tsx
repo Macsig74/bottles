@@ -37,10 +37,6 @@ export default async function ConcertPage({ params }: Props) {
   if (!concert) notFound();
 
   const d = parseISO(concert.date);
-  setDateDisplay({
-    label: format(d, "EEEE d MMMM", { locale: fr }),
-    time: format(d, "HH:mm"),
-  });
 
   // Reshape setlist entries so songs is always an object (not array)
   const setlist = (setlistRaw ?? []).map((e: any) => ({
@@ -49,7 +45,7 @@ export default async function ConcertPage({ params }: Props) {
   }));
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8 pb-24 sm:pb-8">
+    <div className="max-w-2xl mx-auto px-4 py-8 page-shell">
       <div className="flex items-center justify-between mb-6">
         <Link
           href="/"

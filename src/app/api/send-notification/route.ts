@@ -2,13 +2,21 @@ import { NextResponse } from 'next/server'
 import webpush from 'web-push'
 import { createPushClient } from '@/lib/supabase/admin'
 
-webpush.setVapidDetails(
-  process.env.VAPID_SUBJECT!,
-  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
-  process.env.VAPID_PRIVATE_KEY!,
-)
+// Initialisation paresseuse : au niveau module, un build sans les variables
+// VAPID (CI, preview) ferait échouer la collecte de pages.
+let vapidReady = false
+function ensureVapid() {
+  if (vapidReady) return
+  webpush.setVapidDetails(
+    process.env.VAPID_SUBJECT!,
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
+    process.env.VAPID_PRIVATE_KEY!,
+  )
+  vapidReady = true
+}
 
 export async function POST(req: Request) {
+  ensureVapid()
   const supabase = createPushClient()
   const { data: rows, error: dbError } = await supabase
     .from('push_subscriptions')
